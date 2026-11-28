@@ -1,13 +1,16 @@
-import express from "express"
-import authMiddleWare from "../middleware/auth.js"
-import { placeOrder,verifyOrder,userOrders, listOrders, updateStatus} from "../controllers/orderControllers.js"
-
-const orderRouter = express.Router();
-
-orderRouter.post("/place",authMiddleWare,placeOrder);
-orderRouter.post("/verify",verifyOrder);
-orderRouter.post("/userorders",authMiddleWare,userOrders);
-orderRouter.get("/list",listOrders)
-orderRouter.post("/status",updateStatus)
-
-export default orderRouter; 
+import express from "express";
+import auth, { requireAdmin } from "../middleware/auth.js";
+import {
+  placeOrder,
+  verifyOrder,
+  userOrders,
+  listOrders,
+  updateStatus,
+} from "../controllers/orderControllers.js";
+const router = express.Router();
+router.post("/place", auth, placeOrder);
+router.post("/verify", auth, verifyOrder);
+router.post("/userorders", auth, userOrders);
+router.get("/list", auth, requireAdmin, listOrders);
+router.post("/status", auth, requireAdmin, updateStatus);
+export default router;

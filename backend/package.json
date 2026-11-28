@@ -5,7 +5,11 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "server": "nodemon server.js"
+    "server": "nodemon server.js",
+    "start": "node server.js",
+    "test": "node --test tests/backend.test.js",
+    "create-admin": "node scripts/create-admin.js",
+    "test:integration": "node --test tests/integration.test.js"
   },
   "author": "",
   "license": "ISC",

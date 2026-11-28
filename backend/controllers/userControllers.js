@@ -1,74 +1,60 @@
-import userModel from "../models/UserModels.js";
-import jwt from "jsonwebtoken" // for authentication 
-import bcrypt from "bcrypt"  //for hashing password
-import validator from "validator" //used for checking if email is in a valid form
-
-
-//login user
-const loginUser = async(req,res) =>{
-    const {name,password,email} = req.body;
-    try{
-        const user = await userModel.findOne({email});
-        if(!user){
-            return res.json({success:false,message:"user does not exist"});
-        }
-        const isMatch = await bcrypt.compare(password,user.password);
-        if(!isMatch){
-            return res.json({success:false,message:"password is incorrect"})
-        }
-        //if password matches create token
-        const token = createToken(user._id);
-        return res.json({success:true,token});
-
-    }catch(error){
-        console.log(error);
-        res.json({success:false,message:"Error"});
-
-    }
-
-}
-
-const createToken = (id) =>{
-    return jwt.sign({id},process.env.JWT_SECRET) //jwt_secret is from .env file
-}
-
-//register user
-const registerUser = async(req,res) =>{
-    const {name,password,email} = req.body;
-    try{
-        //checking if user already exist
-        const exists = await userModel.findOne({email});
-        if(exists){
-            return res.json({success:false,message:"user already exists"});
-        }
-        //validating email format and strong password
-        if(!validator.isEmail(email)){
-            return res.json({success:false,message:"please enter a valid email"});
-        }
-        if(password.length<8){
-            return res.json({success:false,message:"please enter a strong password"});
-        }
-
-        //hashing user password
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password,salt);
-
-        const newUser = new userModel({
-            name:name,
-            email:email,
-            password:hashedPassword
-        })
-        const user = await newUser.save();
-        const token = createToken(user._id);
-        res.json({success:true,token})
-
-    }catch(error){
-        console.log(error);
-        res.json({success:false,message:"Error"});
-
-
-    }
-
-}
-
-export {loginUser,registerUser};
+import User from "../models/UserModels.js";
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+import validator from "validator";
+import { text, fail, HttpError } from "../lib/validation.js";
+const tokenFor = (user) =>
+  jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, {
+    algorithm: "HS256",
+    expiresIn: "2h",
+    issuer: "food-delivery",
+    audience: "food-delivery-client",
+  });
+const credentials = (body) => {
+  const email = text(body?.email, "email", 254).toLowerCase();
+  const password = body?.password;
+  if (
+    !validator.isEmail(email) ||
+    typeof password !== "string" ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72
+  )
+    throw new HttpError(400, "Valid email and password of 8–72 bytes required");
+  return { email, password };
+};
+export const registerUser = async (req, res) => {
+  try {
+    const { email, password } = credentials(req.body);
+    const name = text(req.body.name, "name", 100);
+    if (await User.findOne({ email }))
+      throw new HttpError(409, "Account already exists");
+    const user = await new User({
+      name,
+      email,
+      password: await bcrypt.hash(password, 12),
+      role: "customer",
+    }).save();
+    return res
+      .status(201)
+      .json({ success: true, token: tokenFor(user), role: user.role });
+  } catch (error) {
+    if (error.code === 11000)
+      error = new HttpError(409, "Account already exists");
+    return fail(res, error);
+  }
+};
+export const loginUser = async (req, res) => {
+  try {
+    const { email, password } = credentials(req.body);
+    const user = await User.findOne({ email });
+    if (!user || !(await bcrypt.compare(password, user.password)))
+      throw new HttpError(401, "Invalid email or password");
+    return res.json({
+      success: true,
+      token: tokenFor(user),
+      role: user.role || "customer",
+    });
+  } catch (error) {
+    return fail(res, error);
+  }
+};

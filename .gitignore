@@ -20,3 +20,12 @@ backend/.env
 .vscode/
 .idea/
 *.swp
+
+# Local verification output and environment files
+**/node_modules/
+**/dist/
+.env
+.env.*
+!.env.example
+!**/.env.example
+coverage/
